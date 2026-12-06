@@ -12,7 +12,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.test.core.app.ApplicationProvider
+import com.cstone.nightfall.connect.Connections
 import com.cstone.nightfall.data.Layer
+import com.cstone.nightfall.data.Store
 import com.cstone.nightfall.playback.PlayState
 import com.cstone.nightfall.playback.Preview
 import com.cstone.nightfall.ui.NightfallApp
@@ -20,6 +23,7 @@ import com.cstone.nightfall.ui.Route
 import com.cstone.nightfall.ui.Tab
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,6 +72,8 @@ class ScreensTest {
   )
   @Test fun guidedFinished() = shot("guided-finished", Route.Guided, PLAYING)
   @Test fun settings() = shot("settings", Route.Main(Tab.SETTINGS))
+  @Test fun homeAssistant() = shot("home-assistant", Route.HomeAssistant)
+  @Test fun n8n() = shot("n8n", Route.N8n)
 
   @Test
   fun mixerOpensAndTilesToggle() {
@@ -153,16 +159,38 @@ class ScreensTest {
   }
 
   @Test
-  fun phoneVolumeCanBeSetForEachStart() {
-    compose.setContent { NightfallApp(start = Route.Output) }
-    compose.onNodeWithText("Set phone volume at start").performScrollTo().performClick()
-    compose.waitForIdle()
-    compose.onNodeWithContentDescription("Phone volume at start").performScrollTo().assertIsDisplayed()
-    compose.onNodeWithText("40%").assertIsDisplayed()
-    compose.onRoot().captureRoboImage("$OUT/output-volume.png")
+  fun phoneVolumeIsFirstInSettings() {
+    val store = Store.get(ApplicationProvider.getApplicationContext())
+    compose.setContent { NightfallApp(start = Route.Main(Tab.SETTINGS)) }
+    if (!store.tonight.value.setPhoneVolume) {
+      compose.onNodeWithText("Set phone volume at start").performClick()
+      compose.waitForIdle()
+    }
+    compose.onNodeWithContentDescription("Phone volume at start").assertIsDisplayed()
+    compose.onNodeWithText("${store.tonight.value.phoneVolume}%").assertIsDisplayed()
+    compose.onNodeWithContentDescription("Nightfall sound level").assertIsDisplayed()
+    compose.onRoot().captureRoboImage("$OUT/settings-volume.png")
     compose.onNodeWithText("Set phone volume at start").performClick()
     compose.waitForIdle()
     compose.onNodeWithContentDescription("Phone volume at start").assertDoesNotExist()
+    assertFalse(store.tonight.value.setPhoneVolume)
+    compose.onNodeWithText("Set phone volume at start").performClick()
+    compose.waitForIdle()
+    assertTrue(store.tonight.value.setPhoneVolume)
+  }
+
+  @Test
+  fun tonightOpensVolumeSettings() {
+    compose.setContent { NightfallApp() }
+    compose.onNodeWithText("Change volume").performScrollTo().performClick()
+    compose.waitForIdle()
+    compose.onNodeWithText("Volume at start").assertIsDisplayed()
+  }
+
+  @Test
+  fun outputPickerKeepsOnlyOutputs() {
+    compose.setContent { NightfallApp(start = Route.Output) }
+    compose.onNodeWithText("Set phone volume at start").assertDoesNotExist()
   }
 
   @Test
@@ -179,27 +207,37 @@ class ScreensTest {
 
   @Test
   fun tabsNavigate() {
+    val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     compose.setContent { NightfallApp() }
     compose.onNodeWithText("Routine").performClick()
     compose.waitForIdle()
     compose.onNodeWithText("Ready check").assertIsDisplayed()
     compose.onNodeWithText("Settings").performClick()
     compose.waitForIdle()
-    compose.onNodeWithText("Test n8n").assertExists()
-    compose.onNodeWithText("Allow remote control").assertIsDisplayed().performClick()
+    compose.onNodeWithText("Volume at start").assertIsDisplayed()
+    val before = Connections.remoteAllowed(context)
+    compose.onNodeWithText("Allow remote control").performScrollTo().performClick()
     compose.waitForIdle()
-    compose.onNodeWithText("Off").assertIsDisplayed()
+    assertEquals(!before, Connections.remoteAllowed(context))
+    compose.onNodeWithText("Allow remote control").performClick()
+    compose.waitForIdle()
+    compose.onNodeWithText("n8n").performScrollTo().performClick()
+    compose.waitForIdle()
+    compose.onNodeWithText("Test n8n").assertExists()
   }
 
   @Test
   fun infoPopupsExplainEachConnection() {
-    compose.setContent { NightfallApp(start = Route.Main(Tab.SETTINGS)) }
+    compose.setContent { NightfallApp(start = Route.HomeAssistant) }
     compose.onNodeWithContentDescription("How to connect Home Assistant").performClick()
     compose.waitForIdle()
     compose.onNodeWithText("Connect Home Assistant").assertIsDisplayed()
     compose.onNode(isDialog()).captureRoboImage("$OUT/help-ha.png")
-    compose.onNodeWithText("Close").performClick()
-    compose.waitForIdle()
+  }
+
+  @Test
+  fun n8nHelpPopup() {
+    compose.setContent { NightfallApp(start = Route.N8n) }
     compose.onNodeWithContentDescription("How to connect n8n").performClick()
     compose.waitForIdle()
     compose.onNodeWithText("Connect n8n").assertIsDisplayed()

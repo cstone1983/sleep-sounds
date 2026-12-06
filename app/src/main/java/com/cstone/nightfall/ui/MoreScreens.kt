@@ -1,15 +1,12 @@
 package com.cstone.nightfall.ui
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -25,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,11 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,13 +46,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.cstone.nightfall.audio.Recordings
 import com.cstone.nightfall.connect.Connections
-import com.cstone.nightfall.connect.Reporter
-import com.cstone.nightfall.connect.Target
 import com.cstone.nightfall.data.GUIDED
 import com.cstone.nightfall.data.Guided
 import com.cstone.nightfall.audio.soundById
@@ -265,10 +253,10 @@ fun BreatheScreen(onBack: () -> Unit) {
   }
 }
 
-private fun batteryOpen(context: Context) =
+internal fun batteryOpen(context: Context) =
   context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
-private fun notificationsOn(context: Context) =
+internal fun notificationsOn(context: Context) =
   context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 fun askToRemoveBatteryLimits(context: Context) {
@@ -277,7 +265,7 @@ fun askToRemoveBatteryLimits(context: Context) {
 }
 
 @Composable
-fun RoutineScreen(mix: Mix, tonight: Tonight) {
+fun RoutineScreen(mix: Mix, tonight: Tonight, onMix: () -> Unit, onTimer: () -> Unit, onSettings: () -> Unit) {
   val context = LocalContext.current
   val refresh = remember { mutableIntStateOf(0) }
   LaunchedEffect(Unit) {
@@ -297,11 +285,11 @@ fun RoutineScreen(mix: Mix, tonight: Tonight) {
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Text("Routine", style = style(28, FontWeight.ExtraBold))
-    Text("Home Assistant or n8n decides when sound starts. This is what it will play. Set up connections in Settings.", style = style(14, color = Muted))
+    Text("Home Assistant or n8n decides when sound starts. This is what it will play. Tap a line to change it, or set up connections in Settings.", style = style(14, color = Muted))
     Card(Modifier.fillMaxWidth()) {
-      Fact("Plays", mix.name)
-      Fact("For", if (tonight.minutes == 0) "All night" else "${minutesLabel(tonight.minutes)}, ${tonight.fadeMinutes} min fade")
-      Fact("Phone volume", if (tonight.setPhoneVolume) "Set to ${tonight.phoneVolume}%" else "Left as it is")
+      Fact("Plays", mix.name, onMix)
+      Fact("For", if (tonight.minutes == 0) "All night" else "${minutesLabel(tonight.minutes)}, ${tonight.fadeMinutes} min fade", onTimer)
+      Fact("Phone volume", if (tonight.setPhoneVolume) "Set to ${tonight.phoneVolume}%" else "Left as it is", onSettings)
     }
     Heading("Ready check")
     Card(Modifier.fillMaxWidth()) {
@@ -317,10 +305,16 @@ fun RoutineScreen(mix: Mix, tonight: Tonight) {
 }
 
 @Composable
-private fun Fact(name: String, value: String) {
-  Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun Fact(name: String, value: String, onClick: (() -> Unit)? = null) {
+  val row = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+  Row(
+    if (onClick != null) row.clickable(role = Role.Button, onClick = onClick) else row,
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
     Text(name, Modifier.weight(1f), style = style(15, color = Muted))
     Text(value, style = style(15, FontWeight.Bold))
+    if (onClick != null) Glyph(Icons.NEXT, 18.dp, Faint)
   }
 }
 
@@ -332,173 +326,3 @@ private fun Check(text: String, ok: Boolean) {
   }
 }
 
-private enum class Help { HOME_ASSISTANT, N8N }
-
-/** Connections live here so any setup can use them. Every field saves as it's typed. */
-@Composable
-fun SettingsScreen() {
-  val context = LocalContext.current
-  var haUrl by remember { mutableStateOf(Connections.get(context, Connections.HA_URL)) }
-  var haWebhook by remember { mutableStateOf(Connections.get(context, Connections.HA_WEBHOOK)) }
-  var n8nUrl by remember { mutableStateOf(Connections.get(context, Connections.N8N_URL)) }
-  var n8nHeader by remember { mutableStateOf(Connections.get(context, Connections.N8N_HEADER)) }
-  var n8nValue by remember { mutableStateOf(Connections.get(context, Connections.N8N_VALUE)) }
-  var remote by remember { mutableStateOf(Connections.remoteAllowed(context)) }
-  var recordings by remember { mutableStateOf(Recordings.wanted(context)) }
-  var help by remember { mutableStateOf<Help?>(null) }
-  fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-  fun test(target: Target?) {
-    if (target == null) {
-      toast("Fill in the details first")
-      return
-    }
-    Reporter.test(context, target) { code ->
-      android.os.Handler(android.os.Looper.getMainLooper()).post {
-        toast(if (code in 200..299) "${target.name} connected" else "${target.name} failed (${if (code < 0) "no connection" else "HTTP $code"})")
-      }
-    }
-  }
-  fun copy(text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Nightfall", text))
-    toast("Copied")
-  }
-  Column(
-    Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Text("Settings", style = style(28, FontWeight.ExtraBold))
-    Text("Connections are optional. Nightfall works without them.", style = style(14, color = Muted))
-    Card(
-      Modifier.fillMaxWidth().heightIn(min = 64.dp),
-      onClick = {
-        remote = !remote
-        Connections.setRemoteAllowed(context, remote)
-      },
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Allow remote control", Modifier.weight(1f), style = style(15, FontWeight.SemiBold))
-        Text(if (remote) "On" else "Off", style = style(14, FontWeight.ExtraBold, if (remote) Glow else Faint))
-      }
-    }
-    Text("When off, Home Assistant and n8n can't start or control Nightfall.", style = style(13, color = Muted))
-    Card(
-      Modifier.fillMaxWidth().heightIn(min = 64.dp),
-      onClick = {
-        recordings = !recordings
-        Recordings.setEnabled(context, recordings)
-      },
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Use real recordings", Modifier.weight(1f), style = style(15, FontWeight.SemiBold))
-        Text(if (recordings) "Recorded" else "Generated", style = style(14, FontWeight.ExtraBold, if (recordings) Glow else Faint))
-      }
-    }
-    Text("Ocean, creek, fire, crickets, frogs, forest birds, wind in trees and rain on a tent are real recordings that repeat each minute. Switch this off to hear the generated versions, which never repeat. It applies from the next time a sound starts.", style = style(13, color = Muted))
-    SectionHeading("Home Assistant", "How to connect Home Assistant") { help = Help.HOME_ASSISTANT }
-    Field("Server URL", haUrl, "http://homeassistant.local:8123") { haUrl = it; Connections.set(context, Connections.HA_URL, it) }
-    Field("Webhook ID", haWebhook, secret = true) { haWebhook = it; Connections.set(context, Connections.HA_WEBHOOK, it) }
-    OutlineButton("Test Home Assistant") { test(Connections.haTarget(context)) }
-    SectionHeading("n8n", "How to connect n8n") { help = Help.N8N }
-    Field("Webhook URL", n8nUrl, "https://example.com/webhook/nightfall") { n8nUrl = it; Connections.set(context, Connections.N8N_URL, it) }
-    Field("Header name, if needed", n8nHeader) { n8nHeader = it; Connections.set(context, Connections.N8N_HEADER, it) }
-    Field("Header value", n8nValue, secret = true) { n8nValue = it; Connections.set(context, Connections.N8N_VALUE, it) }
-    OutlineButton("Test n8n") { test(Connections.n8nTarget(context)) }
-    Heading("Automation key")
-    Text("Commands sent to this app must include this key.", style = style(14, color = Muted))
-    OutlineButton("Copy start command") { copy(Connections.startCommand(context)) }
-    OutlineButton("Copy key") { copy(Connections.automationKey(context)) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-      TextAction("Make a new key", Muted) {
-        Connections.newAutomationKey(context)
-        toast("New key made. Update your automations.")
-      }
-    }
-  }
-  when (help) {
-    Help.HOME_ASSISTANT -> HelpDialog(
-      title = "Connect Home Assistant",
-      onCopy = { copy(Connections.startCommand(context)) },
-      onClose = { help = null },
-    ) {
-      HelpHeading("Start Nightfall from Home Assistant")
-      Step(1, "Install the Home Assistant Companion app on this phone and sign in.")
-      Step(2, "In Nightfall, allow background start on the Routine tab.")
-      Step(3, "Tap Copy start command below, and paste it into a script or automation as a YAML action.")
-      Step(4, "Replace YOUR_PHONE with your phone's name. Look for notify.mobile_app_ in Home Assistant's list of actions.")
-      HelpHeading("See what Nightfall is doing (optional)")
-      Step(5, "Create an automation with a Webhook trigger, and allow POST.")
-      Step(6, "Copy the webhook ID into Webhook ID here, and enter your server URL.")
-      Step(7, "If this phone leaves your home network, turn off \"Only accessible from the local network\" on the trigger, and use a URL that works away from home.")
-      Step(8, "Tap Test Home Assistant. The automation should run, and the event name is in trigger.json.event.")
-    }
-    Help.N8N -> HelpDialog(
-      title = "Connect n8n",
-      onCopy = { copy(Connections.startCommand(context)) },
-      onClose = { help = null },
-    ) {
-      HelpHeading("See what Nightfall is doing")
-      Step(1, "Add a Webhook node to a workflow, and set the method to POST.")
-      Step(2, "Publish the workflow, then copy the Production URL into Webhook URL here.")
-      Step(3, "If your webhook checks a header, enter the header name and value here.")
-      Step(4, "Tap Test n8n. The workflow should run, and the event name is in body.event.")
-      HelpHeading("Start Nightfall from n8n")
-      Step(5, "n8n can't reach this phone directly, so it sends the command through Home Assistant.")
-      Step(6, "Install the Companion app on this phone and allow background start.")
-      Step(7, "Add a Home Assistant node that calls the notify.mobile_app_ action for your phone.")
-      Step(8, "Tap Copy start command below, and use its message and data values in that node.")
-    }
-    null -> Unit
-  }
-}
-
-@Composable
-private fun SectionHeading(text: String, helpLabel: String, onHelp: () -> Unit) {
-  Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(text, Modifier.weight(1f), style = style(18, FontWeight.ExtraBold))
-    IconAction(Icons.INFO, helpLabel, Glow, onHelp)
-  }
-}
-
-@Composable
-private fun HelpHeading(text: String) {
-  Text(text, Modifier.padding(top = 8.dp), style = style(15, FontWeight.ExtraBold))
-}
-
-@Composable
-private fun Step(number: Int, text: String) {
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    Text("$number", style = style(14, FontWeight.ExtraBold, Glow, line = 21))
-    Text(text, style = style(14, color = Muted, line = 21))
-  }
-}
-
-@Composable
-private fun HelpDialog(title: String, onCopy: () -> Unit, onClose: () -> Unit, steps: @Composable () -> Unit) {
-  AlertDialog(
-    onDismissRequest = onClose,
-    containerColor = Panel,
-    title = { Text(title, style = style(20, FontWeight.ExtraBold)) },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        steps()
-      }
-    },
-    confirmButton = { TextAction("Close", onClick = onClose) },
-    dismissButton = { TextAction("Copy start command", Muted, onCopy) },
-  )
-}
-
-@Composable
-private fun Field(label: String, value: String, hint: String = "", secret: Boolean = false, onChange: (String) -> Unit) {
-  OutlinedTextField(
-    value = value,
-    onValueChange = onChange,
-    label = { Text(label, style = style(14, color = Muted)) },
-    placeholder = { if (hint.isNotEmpty()) Text(hint, style = style(14, color = Faint)) },
-    singleLine = true,
-    textStyle = style(15),
-    visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-    modifier = Modifier.fillMaxWidth(),
-    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Glow, unfocusedBorderColor = Line, cursorColor = Glow),
-  )
-}

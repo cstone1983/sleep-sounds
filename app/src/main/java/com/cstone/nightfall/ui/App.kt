@@ -33,6 +33,8 @@ sealed interface Route {
   data object NightDim : Route
   data object Breathe : Route
   data object Guided : Route
+  data object HomeAssistant : Route
+  data object N8n : Route
 }
 
 @Composable
@@ -76,6 +78,7 @@ fun NightfallApp(start: Route = Route.Main(Tab.TONIGHT), previewState: PlayState
                   onMixer = { openMixer(store.tonightMix()) },
                   onTimer = { go(Route.Timer) },
                   onOutput = { go(Route.Output) },
+                  onVolume = { pickTab(Tab.SETTINGS) },
                   onRoutine = { pickTab(Tab.ROUTINE) },
                   onBreathe = { go(Route.Breathe) },
                   onMeditate = { pickTab(Tab.MEDITATE) },
@@ -97,8 +100,22 @@ fun NightfallApp(start: Route = Route.Main(Tab.TONIGHT), previewState: PlayState
                   },
                   onChange = store::setTonight,
                 )
-                Tab.ROUTINE -> RoutineScreen(mix = store.tonightMix(), tonight = tonight)
-                Tab.SETTINGS -> SettingsScreen()
+                Tab.ROUTINE -> RoutineScreen(
+                  mix = store.tonightMix(),
+                  tonight = tonight,
+                  onMix = { pickTab(Tab.MIXES) },
+                  onTimer = { go(Route.Timer) },
+                  onSettings = { pickTab(Tab.SETTINGS) },
+                )
+                Tab.SETTINGS -> SettingsScreen(
+                  state = state,
+                  tonight = tonight,
+                  onChange = store::setTonight,
+                  onTimer = { go(Route.Timer) },
+                  onOutput = { go(Route.Output) },
+                  onHomeAssistant = { go(Route.HomeAssistant) },
+                  onN8n = { go(Route.N8n) },
+                )
               }
             }
             BottomTabs(route.tab, ::pickTab)
@@ -139,6 +156,8 @@ fun NightfallApp(start: Route = Route.Main(Tab.TONIGHT), previewState: PlayState
           Route.NightDim -> NightDimScreen(state = state, onWake = ::back)
           Route.Breathe -> BreatheScreen(onBack = ::back)
           Route.Guided -> GuidedPlayerScreen(state = state, tonight = tonight, onBack = ::back)
+          Route.HomeAssistant -> HomeAssistantScreen(onBack = ::back)
+          Route.N8n -> N8nScreen(onBack = ::back)
         }
       }
     }

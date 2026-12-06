@@ -11,7 +11,7 @@ Nightfall doesn't need any of this to work. Every connection is optional, and de
 
 Commands are Android broadcasts sent to the app package, `com.cstone.nightfall`. Every command must include the automation key shown in the **Settings** tab. Anything else is ignored and logged as `REJECTED`.
 
-**Allow remote control** in the **Settings** tab turns all of these commands off. Nothing starts or changes, and a `START` reports `remote_off` so your automation can stop there. Controls in the app and its notification keep working.
+**Allow remote control** in the **Settings** tab, under **Automation**, turns all of these commands off. Nothing starts or changes, and a `START` reports `remote_off` so your automation can stop there. Controls in the app and its notification keep working.
 
 | Action | What it does | Extras |
 |---|---|---|
@@ -58,7 +58,7 @@ data:
 
 ## Getting events from the app
 
-Fill in either or both targets in the **Settings** tab, and use the test button to check them.
+Fill in either or both targets in the **Settings** tab, under **Automation** (Home Assistant and n8n each have their own page), and use the test button to check them.
 
 - **Home Assistant:** server URL plus the ID from an automation's Webhook trigger.
 - **n8n or any webhook:** a URL, plus an optional header name and value.
@@ -97,7 +97,7 @@ If the phone can't start at all, it may not be able to report that. Treat a miss
 
 ## Phone volume
 
-Nightfall plays at whatever media volume the phone was left on, unless **Set phone volume at start** is on (under **Change output**). Then every start, including one from an automation, sets the media volume first. A `volume` extra on the start command does the same for that one start, whether the setting is on or not.
+**Set phone volume at start** is at the top of the **Settings** tab, under **Volume at start**, and is on by default at 40%. When it's off, Nightfall plays at whatever media volume the phone was left on. When it's on, every start, including one from an automation, sets the media volume first. A `volume` extra on the start command does the same for that one start, whether the setting is on or not.
 
 If someone changes the volume while a session plays and leaves it for a few seconds, that level is saved and every later start uses it. Muting isn't saved, and neither is the level Android switches to when headphones or a speaker connect. Otherwise the volume goes back to what it was when the session ends. With a Wi-Fi speaker it only affects a guided session's voice, which plays on the phone.
 

@@ -95,6 +95,7 @@ fun TonightScreen(
   onMixer: () -> Unit,
   onTimer: () -> Unit,
   onOutput: () -> Unit,
+  onVolume: () -> Unit,
   onRoutine: () -> Unit,
   onBreathe: () -> Unit,
   onMeditate: () -> Unit,
@@ -135,6 +136,12 @@ fun TonightScreen(
         Chip(minutesLabel(tonight.minutes), if (tonight.minutes == 0) "No timer" else "${tonight.fadeMinutes} min fade", Modifier.weight(1f), onTimer)
         Chip(tonight.speaker?.name ?: outputName(LocalContext.current, tonight.outputId), "Change output", Modifier.weight(1f), onOutput)
       }
+      Chip(
+        if (tonight.setPhoneVolume) "Phone volume ${tonight.phoneVolume}%" else "Phone volume as left",
+        "Change volume",
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+        onVolume,
+      )
       Spacer(Modifier.height(18.dp))
       if (state.active) {
         PrimaryButton(if (state.paused) "Paused" else "${leftLabel(state.leftMs)} left", height = 88.dp, onClick = onOpenPlaying)
