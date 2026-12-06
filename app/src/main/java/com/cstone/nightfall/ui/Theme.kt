@@ -155,6 +155,7 @@ object Icons {
   const val PHONE = "M9 2h6a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM11 18h2"
   const val BLUETOOTH = "m7 7 10 10-5 4V3l5 4L7 17"
   const val SPEAKER = "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 18a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 7h.01"
+  const val NEXT = "m9 5 7 7-7 7"
   const val CHECK = "m5 12 5 5 9-10"
   const val CROSS = "M6 6l12 12M18 6 6 18"
   const val TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"

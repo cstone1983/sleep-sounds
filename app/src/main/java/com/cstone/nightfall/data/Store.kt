@@ -33,7 +33,7 @@ data class Tonight(
   val voiceLevel: Int = 80,
   val mixUnderGuided: Boolean = true,
   val speaker: Speaker? = null,
-  val setPhoneVolume: Boolean = false,
+  val setPhoneVolume: Boolean = true,
   val phoneVolume: Int = 40,
 )
 
@@ -51,6 +51,15 @@ class Store private constructor(context: Context) {
   private val _tonight = MutableStateFlow(readTonight())
   val mixes: StateFlow<List<Mix>> = _mixes
   val tonight: StateFlow<Tonight> = _tonight
+
+  init {
+    // Settings 2 put phone volume first and on by default. It used to be off and hard to find, so an
+    // existing install is switched on once, at its saved level.
+    if (prefs.getInt(SETTINGS_VERSION, 0) < 2) {
+      setTonight(_tonight.value.copy(setPhoneVolume = true))
+      prefs.edit().putInt(SETTINGS_VERSION, 2).apply()
+    }
+  }
 
   fun mix(id: String) = _mixes.value.firstOrNull { it.id == id }
   fun tonightMix() = mix(_tonight.value.mixId) ?: _mixes.value.first()
@@ -106,7 +115,7 @@ class Store private constructor(context: Context) {
     speaker = prefs.getString("speaker_id", null)?.let {
       Speaker(it, prefs.getString("speaker_name", "").orEmpty(), prefs.getString("speaker_model", "").orEmpty(), prefs.getString("speaker_control", "").orEmpty())
     },
-    setPhoneVolume = prefs.getBoolean("set_phone_volume", false),
+    setPhoneVolume = prefs.getBoolean("set_phone_volume", true),
     phoneVolume = prefs.getInt("phone_volume", 40),
   )
 
@@ -114,6 +123,8 @@ class Store private constructor(context: Context) {
     prefs.getString("mixes", null)?.let(::decode)?.takeIf { it.isNotEmpty() } ?: STARTER_MIXES
 
   companion object {
+    private const val SETTINGS_VERSION = "settings_version"
+
     @Volatile private var instance: Store? = null
 
     fun get(context: Context): Store =
